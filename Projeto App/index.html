@@ -1,0 +1,265 @@
+ <!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F2F5F7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hora do Remédio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#F2F5F7; --ink:#16303B; --muted:#5F7480; --line:#D9E2E8;
+    --primary:#0F5C73; --taken:#2E7D5B; --taken-bg:#E3F2EA; --taken-line:#B7DCC8;
+    --pending:#B9760F; --danger:#B3372F; --card:#FFFFFF;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; }
+  #app { max-width:480px; min-height:100vh; margin:0 auto; padding:calc(16px + env(safe-area-inset-top)) 20px 150px; }
+  button { font-family:inherit; cursor:pointer; border:0; }
+  button:focus-visible, input:focus-visible { outline:3px solid var(--primary); outline-offset:2px; }
+
+  header { display:flex; align-items:center; gap:12px; }
+  header > div { flex:1; }
+  h1 { margin:0; font-size:30px; font-weight:700; }
+  .sub { margin:2px 0 0; font-size:18px; color:var(--muted); }
+  .gear { width:48px; height:48px; border-radius:50%; background:var(--card); font-size:24px; color:var(--ink); }
+  .bar { height:8px; border-radius:4px; background:var(--line); overflow:hidden; margin-top:8px; }
+  .bar i { display:block; height:100%; background:var(--taken); width:0; transition:width .3s; }
+
+  #list { margin-top:20px; }
+  .card { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--card);
+    border:1px solid var(--line); border-radius:18px; padding:18px; margin-bottom:12px; }
+  .card.done { background:var(--taken-bg); border-color:var(--taken-line); }
+  .info { flex:1; min-width:0; }
+  .time { font-size:20px; font-weight:700; color:var(--primary); }
+  .name { font-size:24px; font-weight:700; margin-top:2px; word-break:break-word; }
+  .done .name { text-decoration:line-through; color:var(--muted); }
+  .meta { font-size:17px; color:var(--muted); margin-top:2px; }
+  .check { flex:none; width:64px; height:64px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    background:transparent; border:3px solid var(--pending); }
+  .check::after { content:''; width:24px; height:24px; border-radius:50%; border:3px solid var(--pending); }
+  .done .check { background:var(--taken); border-color:var(--taken); color:#fff; font-size:32px; }
+  .done .check::after { content:'✓'; width:auto; height:auto; border:0; }
+  .empty { text-align:center; color:var(--muted); font-size:19px; line-height:1.5; margin-top:60px; }
+
+  .btn { display:flex; align-items:center; justify-content:center; width:100%; height:60px; border-radius:30px;
+    font-size:21px; font-weight:700; }
+  .primary { background:var(--primary); color:#fff; }
+  .outline { background:transparent; color:var(--primary); border:2px solid var(--primary); }
+  .link { background:transparent; color:var(--primary); height:52px; font-size:19px; font-weight:600; width:100%; }
+  .link.danger { color:var(--danger); }
+  #newDay { margin-top:12px; }
+  .fab { position:fixed; left:50%; transform:translateX(-50%); width:calc(100% - 40px); max-width:440px; height:64px;
+    bottom:calc(24px + env(safe-area-inset-bottom)); box-shadow:0 4px 12px rgba(0,0,0,.2); font-size:21px; }
+
+  .overlay { position:fixed; inset:0; background:var(--bg); overflow-y:auto; display:none; z-index:10; }
+  .overlay.open { display:block; }
+  .sheet { max-width:480px; margin:0 auto; padding:calc(16px + env(safe-area-inset-top)) 20px 40px; }
+  label { display:block; font-size:18px; font-weight:600; margin:18px 0 6px; }
+  input { width:100%; min-height:56px; border-radius:14px; border:1.5px solid var(--line); background:var(--card);
+    padding:0 16px; font-size:20px; font-family:inherit; color:var(--ink); }
+  input::placeholder { color:var(--muted); }
+  .err { color:var(--danger); font-size:18px; font-weight:600; margin:14px 0 0; min-height:0; }
+  .hint { font-size:17px; color:var(--muted); line-height:1.4; margin:8px 0 0; }
+  .sheet .btn { margin-top:24px; }
+  .toast { position:fixed; left:50%; bottom:100px; transform:translateX(-50%); background:var(--ink); color:#fff;
+    padding:12px 20px; border-radius:24px; font-size:17px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:20; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+
+<main id="app">
+  <header>
+    <div>
+      <h1>Hora do Remédio</h1>
+      <p class="sub" id="sub"></p>
+    </div>
+    <button class="gear" id="openSettings" aria-label="Avisar cuidador (Make)">⚙︎</button>
+  </header>
+  <div class="bar" id="barWrap"><i id="bar"></i></div>
+
+  <section id="list" aria-live="polite"></section>
+  <button class="btn outline" id="newDay" hidden>Começar um novo dia</button>
+  <button class="btn primary fab" id="add">+ Adicionar remédio</button>
+</main>
+
+<!-- Formulário: criar / editar -->
+<div class="overlay" id="formView">
+  <div class="sheet">
+    <h1 id="formTitle">Novo remédio</h1>
+    <label for="fName">Nome</label>
+    <input id="fName" placeholder="Ex.: Losartana" autocomplete="off">
+    <label for="fDose">Dose</label>
+    <input id="fDose" placeholder="Ex.: 1 comprimido de 50 mg" autocomplete="off">
+    <label for="fTime">Horário</label>
+    <input id="fTime" placeholder="08:30" inputmode="numeric" maxlength="5" autocomplete="off">
+    <label for="fNotes">Observações</label>
+    <input id="fNotes" placeholder="Ex.: tomar após o café" autocomplete="off">
+    <p class="err" id="err" role="alert"></p>
+    <button class="btn primary" id="save">Salvar</button>
+    <button class="link danger" id="del" hidden>Excluir remédio</button>
+    <button class="link" id="cancel">Cancelar</button>
+  </div>
+</div>
+
+<!-- Configuração do Make -->
+<div class="overlay" id="settingsView">
+  <div class="sheet">
+    <h1>Avisar cuidador</h1>
+    <p class="hint">Cole o link do webhook criado no Make. A cada remédio criado, tomado, editado ou excluído, o app envia um aviso para o seu cenário.</p>
+    <label for="hook">URL do webhook</label>
+    <input id="hook" placeholder="https://hook.make.com/..." autocapitalize="none" autocorrect="off" spellcheck="false">
+    <button class="btn primary" id="saveHook">Salvar</button>
+    <button class="link" id="closeSettings">Voltar</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- Armazenamento no aparelho ----------
+  function load(key, fallback) {
+    try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+  }
+  function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+
+  var meds = load('meds', []);
+  var hook = load('hook', '');
+  var editingId = null;
+
+  // ---------- Integração Make ----------
+  function notifyMake(event, med) {
+    if (!hook) return;
+    var body = new URLSearchParams({
+      event: event, id: med.id, name: med.name, dose: med.dose || '', time: med.time,
+      notes: med.notes || '', taken: String(!!med.taken), sentAt: new Date().toISOString()
+    });
+    try { fetch(hook, { method: 'POST', mode: 'no-cors', body: body }).catch(function () {}); } catch (e) {}
+  }
+
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('show');
+    setTimeout(function () { t.classList.remove('show'); }, 1800);
+  }
+
+  // ---------- READ: desenha a lista ----------
+  function render() {
+    var list = $('list'); list.innerHTML = '';
+    var sorted = meds.slice().sort(function (a, b) { return a.time.localeCompare(b.time); });
+    var done = meds.filter(function (m) { return m.taken; }).length;
+
+    $('sub').textContent = meds.length ? done + ' de ' + meds.length + ' tomados hoje' : 'Nenhum remédio cadastrado';
+    $('barWrap').hidden = !meds.length;
+    $('bar').style.width = meds.length ? (done / meds.length * 100) + '%' : '0';
+    $('newDay').hidden = !meds.length;
+
+    if (!sorted.length) {
+      var p = document.createElement('p'); p.className = 'empty';
+      p.textContent = 'Cadastre o primeiro remédio para receber a lista do dia, em ordem de horário.';
+      list.appendChild(p); return;
+    }
+
+    sorted.forEach(function (m) {
+      var card = document.createElement('div');
+      card.className = 'card' + (m.taken ? ' done' : '');
+      card.setAttribute('role', 'button'); card.tabIndex = 0;
+      card.setAttribute('aria-label', m.name + ', ' + m.time + '. Toque para editar');
+
+      var info = document.createElement('div'); info.className = 'info';
+      [['time', m.time], ['name', m.name], ['meta', m.dose], ['meta', m.notes]].forEach(function (r) {
+        if (!r[1]) return;
+        var d = document.createElement('div'); d.className = r[0]; d.textContent = r[1]; info.appendChild(d);
+      });
+
+      var check = document.createElement('button'); check.className = 'check';
+      check.setAttribute('aria-label', m.taken ? 'Desmarcar como tomado' : 'Marcar como tomado');
+      check.addEventListener('click', function (e) { e.stopPropagation(); toggle(m.id); });
+
+      card.appendChild(info); card.appendChild(check);
+      card.addEventListener('click', function () { openForm(m.id); });
+      card.addEventListener('keydown', function (e) { if (e.key === 'Enter') openForm(m.id); });
+      list.appendChild(card);
+    });
+  }
+
+  // ---------- UPDATE: marcar como tomado ----------
+  function toggle(id) {
+    meds = meds.map(function (m) { if (m.id === id) m.taken = !m.taken; return m; });
+    save('meds', meds); render();
+    var m = meds.find(function (x) { return x.id === id; });
+    notifyMake(m.taken ? 'taken' : 'untaken', m);
+  }
+
+  // ---------- Formulário ----------
+  function openForm(id) {
+    editingId = id || null;
+    var m = meds.find(function (x) { return x.id === id; }) || { name: '', dose: '', time: '', notes: '' };
+    $('formTitle').textContent = id ? 'Editar remédio' : 'Novo remédio';
+    $('fName').value = m.name; $('fDose').value = m.dose || '';
+    $('fTime').value = m.time; $('fNotes').value = m.notes || '';
+    $('err').textContent = ''; $('del').hidden = !id;
+    $('formView').classList.add('open'); window.scrollTo(0, 0);
+  }
+  function closeForm() { $('formView').classList.remove('open'); }
+
+  $('fTime').addEventListener('input', function (e) {
+    var d = e.target.value.replace(/\D/g, '').slice(0, 4);
+    e.target.value = d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d;
+  });
+
+  // ---------- CREATE / UPDATE ----------
+  $('save').addEventListener('click', function () {
+    var name = $('fName').value.trim(), time = $('fTime').value.trim();
+    if (!name) { $('err').textContent = 'Informe o nome do remédio.'; return; }
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) { $('err').textContent = 'Use o horário no formato 08:30.'; return; }
+    var data = { name: name, dose: $('fDose').value.trim(), time: time, notes: $('fNotes').value.trim() };
+
+    if (editingId) {
+      var updated;
+      meds = meds.map(function (m) { if (m.id === editingId) { updated = Object.assign(m, data); } return m; });
+      notifyMake('updated', updated); toast('Remédio atualizado');
+    } else {
+      var created = Object.assign({ id: String(Date.now()), taken: false }, data);
+      meds.push(created); notifyMake('created', created); toast('Remédio adicionado');
+    }
+    save('meds', meds); closeForm(); render();
+  });
+
+  // ---------- DELETE ----------
+  $('del').addEventListener('click', function () {
+    var m = meds.find(function (x) { return x.id === editingId; });
+    if (!m || !confirm('Deseja excluir "' + m.name + '"?')) return;
+    meds = meds.filter(function (x) { return x.id !== editingId; });
+    save('meds', meds); notifyMake('deleted', m); toast('Remédio excluído'); closeForm(); render();
+  });
+
+  $('cancel').addEventListener('click', closeForm);
+  $('add').addEventListener('click', function () { openForm(null); });
+  $('newDay').addEventListener('click', function () {
+    meds.forEach(function (m) { m.taken = false; }); save('meds', meds); render();
+  });
+
+  // ---------- Configuração do Make ----------
+  $('openSettings').addEventListener('click', function () {
+    $('hook').value = hook; $('settingsView').classList.add('open'); window.scrollTo(0, 0);
+  });
+  $('closeSettings').addEventListener('click', function () { $('settingsView').classList.remove('open'); });
+  $('saveHook').addEventListener('click', function () {
+    hook = $('hook').value.trim(); save('hook', hook);
+    $('settingsView').classList.remove('open'); toast(hook ? 'Webhook salvo' : 'Aviso desativado');
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
